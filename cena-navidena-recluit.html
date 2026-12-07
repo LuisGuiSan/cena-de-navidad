@@ -144,27 +144,33 @@ input:focus{border-color:var(--orange)}input::placeholder{color:#a08c95}
 
 <script>
 (function(){
-  var ENDPOINT='https://formspree.io/f/mdearlkl'; /* Reemplazar aquí por la URL de Google Sheets (Apps Script) cuando esté lista */
-  var KEY='cena-navidena-recluit-2026', inv=document.getElementById('inv'), ok=document.getElementById('ok');
+  /* Destino de los registros. Pega en SHEETS_URL la URL de la implementación web de Apps Script (termina en /exec).
+     Mientras esté vacía se usa Formspree como respaldo. */
+  var SHEETS_URL='https://script.google.com/macros/s/AKfycbwphRJyZQaJVn1DQpbk2kCu-EoyLSTKAEIgfW6XjC96hUXuxAt27b02sEp0wYSkx0Yy/exec';
+  var FORMSPREE='https://formspree.io/f/mdearlkl';
+  var inv=document.getElementById('inv'), ok=document.getElementById('ok');
   var fi=document.getElementById('first'), la=document.getElementById('last'), er=document.getElementById('err'), bt=document.getElementById('confirm');
   function cap(s){return s.trim().replace(/\s+/g,' ').replace(/(^|\s)\S/g,function(m){return m.toUpperCase();});}
   function show(done){inv.hidden=done;ok.hidden=!done;}
   function fail(m){er.textContent=m;er.hidden=false;}
-  var saved='';try{saved=localStorage.getItem(KEY)||'';}catch(e){}
-  show(!!saved);
+  show(false); /* siempre se abre en la invitación; la carta solo aparece tras confirmar */
   function submit(){
     var n=cap(fi.value),l=cap(la.value);
     if(!n||!l){fail('Escribe tu nombre y apellido.');return;}
     er.hidden=true;bt.disabled=true;bt.textContent='Enviando…';
-    fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({nombre:n,apellido:l,fecha:new Date().toLocaleString('es-MX'),_subject:'Asistencia cena navideña: '+n+' '+l})})
-    .then(function(r){if(!r.ok)throw new Error();try{localStorage.setItem(KEY,n);}catch(e){}fi.value='';la.value='';show(true);window.scrollTo({top:0,behavior:'smooth'});})
+    var data={nombre:n,apellido:l,fecha:new Date().toLocaleString('es-MX')};
+    var req=SHEETS_URL
+      ? fetch(SHEETS_URL,{method:'POST',body:JSON.stringify(data)}) /* text/plain: evita preflight CORS en Apps Script */
+      : fetch(FORMSPREE,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
+          body:JSON.stringify({nombre:n,apellido:l,fecha:data.fecha,_subject:'Asistencia cena navideña: '+n+' '+l})});
+    req.then(function(r){if(!r.ok)throw new Error();return SHEETS_URL?r.json():{ok:true};})
+    .then(function(j){if(!j||j.ok!==true)throw new Error();fi.value='';la.value='';show(true);window.scrollTo({top:0,behavior:'smooth'});})
     .catch(function(){fail('No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.');})
     .then(function(){bt.disabled=false;bt.textContent='CONFIRMAR MI ASISTENCIA';});
   }
   bt.onclick=submit;
   [fi,la].forEach(function(i){i.oninput=function(){er.hidden=true;};i.onkeydown=function(e){if(e.key==='Enter')submit();};});
-  document.getElementById('back').onclick=function(){try{localStorage.removeItem(KEY);}catch(e){}show(false);window.scrollTo({top:0,behavior:'smooth'});};
+  document.getElementById('back').onclick=function(){show(false);window.scrollTo({top:0,behavior:'smooth'});};
 
   /* Música */
   var a=document.getElementById('aud'),btn=document.getElementById('music'),lab=document.getElementById('mlabel'),paused=false;
